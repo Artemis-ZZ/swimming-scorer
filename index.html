@@ -1049,9 +1049,10 @@ function loadGroupAttendance() {
     else if (symbol.startsWith('△')) clr = 'var(--primary)';
     else if (symbol) clr = 'var(--danger)';
     // 姓名颜色：有25m/50m成绩=绿 > 男生=蓝 > 默认
-    const hasSwimScore = !!(s.swim && ((s.swim.sw_25m && String(s.swim.sw_25m).trim()) || (s.swim.sw_50m && String(s.swim.sw_50m).trim())));
+    // 已录 50m 成绩 → 绿色；否则男生蓝色，女生默认
+    const has50 = !!(s.swim && s.swim.sw_50m && String(s.swim.sw_50m).trim());
     let nameStyle = '';
-    if (hasSwimScore) nameStyle = 'color:var(--success);font-weight:600';
+    if (has50) nameStyle = 'color:var(--success);font-weight:600';
     else if (s.gender === '男') nameStyle = 'color:#007AFF;font-weight:600';
     html += `<tr>
       <td style="color:var(--text2)">${seq}</td>
