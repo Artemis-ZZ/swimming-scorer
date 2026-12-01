@@ -1054,10 +1054,15 @@ function loadGroupAttendance() {
     let nameStyle = '';
     if (has50) nameStyle = 'color:var(--success);font-weight:600';
     else if (s.gender === '男') nameStyle = 'color:#007AFF;font-weight:600';
+    // 取消考试资格（免修/免考勤时 calcAttendance 已强制 false）
+    const disq = calcAttendance(s).disqualified === true;
+    const statusCell = disq
+      ? '<span class="tag tag-danger" style="font-size:15px">取消</span>'
+      : `<span class="tag ${s.exempt?'tag-danger':(skip?'tag-info':'tag-warn')}" onclick="${s.exempt?'':"toggleSkipAtt('"+s.id+"')"}" style="cursor:${s.exempt?'default':'pointer'};font-size:15px">${s.exempt?'免修':(skip?'免考勤':'上课')}</span>`;
     html += `<tr>
       <td style="color:var(--text2)">${seq}</td>
       <td style="${nameStyle}">${esc(s.name)}</td><td>${esc(s.sid)}</td>
-      <td><span class="tag ${s.exempt?'tag-danger':(skip?'tag-info':'tag-warn')}" onclick="${s.exempt?'':"toggleSkipAtt('"+s.id+"')"}" style="cursor:${s.exempt?'default':'pointer'};font-size:15px">${s.exempt?'免修':(skip?'免考勤':'上课')}</span></td>
+      <td>${statusCell}</td>
       <td style="font-size:20px;font-weight:bold;${s.exempt?'':(skip?'color:#000':clr?'color:'+clr:'')}">${s.exempt?'':(skip?'✓':symbol)}</td>
       <td>
         <button class="btn btn-sm btn-outline" onclick="markGroupAtt('${s.id}','${date}','')" style="padding:2px 6px;margin:1px;font-size:14px" ${s.exempt||skip?'disabled':''}>出勤</button>`;
