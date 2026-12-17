@@ -1101,6 +1101,32 @@ function loadGroupAttendance() {
     }
     html += '</tbody></table></div>';
   }
+  // 取消考试资格名单（缺勤[除公假]≥5次）
+  const disqList = [];
+  for (const s of students) {
+    if (calcAttendance(s).disqualified === true) {
+      const records = (s.attendance || []).filter(a => a.date && ATT_TYPES.indexOf(a.type) >= 0 && a.type !== '公假' && a.type !== '见习');
+      records.sort((a,b) => new Date(a.date) - new Date(b.date));
+      const items = records.map(a => {
+        let weekLabel = '';
+        if (semStart) {
+          const diff = Math.floor((new Date(a.date + 'T00:00:00') - semStart) / (7*24*60*60*1000)) + 1;
+          weekLabel = diff >= 1 && diff <= 16 ? '第' + diff + '周' : '';
+        }
+        const dateLabel = a.date.slice(5).replace('-', '/');
+        return (weekLabel ? weekLabel + ' ' : '') + dateLabel + '·' + a.type;
+      }).join('　');
+      disqList.push({ name: s.name, sid: s.sid, items });
+    }
+  }
+  if (disqList.length > 0) {
+    html += `<div class="card" style="margin-top:12px;border:2px solid var(--danger)"><h3 style="color:var(--danger)">🚫 取消考试资格名单（${disqList.length}人）</h3>
+      <table><thead><tr><th>姓名</th><th>学号</th><th>缺勤详情（周次·日期·类型）</th></tr></thead><tbody>`;
+    for (const j of disqList) {
+      html += `<tr><td style="color:var(--danger);font-weight:600">${esc(j.name)}</td><td>${esc(j.sid)}</td><td style="font-size:15px">${esc(j.items)}</td></tr>`;
+    }
+    html += '</tbody></table></div>';
+  }
   container.innerHTML = html;
 }
 
