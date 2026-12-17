@@ -1061,7 +1061,7 @@ function loadGroupAttendance() {
       : `<span class="tag ${s.exempt?'tag-danger':(skip?'tag-info':'tag-warn')}" onclick="${s.exempt?'':"toggleSkipAtt('"+s.id+"')"}" style="cursor:${s.exempt?'default':'pointer'};font-size:15px">${s.exempt?'免修':(skip?'免考勤':'上课')}</span>`;
     html += `<tr>
       <td style="color:var(--text2)">${seq}</td>
-      <td style="${nameStyle}">${esc(s.name)}</td><td>${esc(s.sid)}</td>
+      <td style="${nameStyle};white-space:nowrap">${esc(s.name)}</td><td style="white-space:nowrap">${esc(s.sid)}</td>
       <td>${statusCell}</td>
       <td style="font-size:20px;font-weight:bold;${s.exempt?'':(skip?'color:#000':clr?'color:'+clr:'')}">${s.exempt?'':(skip?'✓':symbol)}</td>
       <td>
@@ -1095,11 +1095,11 @@ function loadGroupAttendance() {
   }
   if (attSummary.length > 0) {
     html += `<div class="card" style="margin-top:12px"><h3>📋 考勤统计</h3>
-      <table><thead><tr><th>姓名</th><th>学号</th><th>考勤记录（周次·类型）</th></tr></thead><tbody>`;
+      <div style="overflow-x:auto"><table><thead><tr><th style="white-space:nowrap">姓名</th><th style="white-space:nowrap">学号</th><th>考勤记录（周次·类型）</th></tr></thead><tbody>`;
     for (const j of attSummary) {
-      html += `<tr><td>${esc(j.name)}</td><td>${esc(j.sid)}</td><td style="font-size:15px">${esc(j.items)}</td></tr>`;
+      html += `<tr><td style="white-space:nowrap">${esc(j.name)}</td><td style="white-space:nowrap">${esc(j.sid)}</td><td style="font-size:15px">${esc(j.items)}</td></tr>`;
     }
-    html += '</tbody></table></div>';
+    html += '</tbody></table></div></div>';
   }
   // 取消考试资格名单（缺勤[除公假]≥5次）
   const disqList = [];
@@ -1121,11 +1121,11 @@ function loadGroupAttendance() {
   }
   if (disqList.length > 0) {
     html += `<div class="card" style="margin-top:12px;border:2px solid var(--danger)"><h3 style="color:var(--danger)">🚫 取消考试资格名单（${disqList.length}人）</h3>
-      <table><thead><tr><th>姓名</th><th>学号</th><th>缺勤详情（周次·日期·类型）</th></tr></thead><tbody>`;
+      <div style="overflow-x:auto"><table><thead><tr><th style="white-space:nowrap">姓名</th><th style="white-space:nowrap">学号</th><th>缺勤详情（周次·日期·类型）</th></tr></thead><tbody>`;
     for (const j of disqList) {
-      html += `<tr><td style="color:var(--danger);font-weight:600">${esc(j.name)}</td><td>${esc(j.sid)}</td><td style="font-size:15px">${esc(j.items)}</td></tr>`;
+      html += `<tr><td style="color:var(--danger);font-weight:600;white-space:nowrap">${esc(j.name)}</td><td style="white-space:nowrap">${esc(j.sid)}</td><td style="font-size:15px">${esc(j.items)}</td></tr>`;
     }
-    html += '</tbody></table></div>';
+    html += '</tbody></table></div></div>';
   }
   container.innerHTML = html;
 }
