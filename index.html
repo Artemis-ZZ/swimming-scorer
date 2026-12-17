@@ -1373,10 +1373,12 @@ function loadGroupSwim() {
     else if (s50raw >= 19 && s50raw <= 25) autoTech = 8;
     else if (s50raw >= 26) autoTech = 10;
     const displayTech = vTech !== '' ? parseInt(vTech) : (s50raw > 0 ? autoTech : '');
+    // 免修或取消考试资格 → 姓名灰色
+    const swimNameGray = (s.exempt === true || calcAttendance(s).disqualified === true);
 
     html += `<tr>
       <td style="color:var(--text2)">${seq}</td>
-      <td>${esc(s.name)}</td>
+      <td style="${swimNameGray?'color:var(--text2)':''}">${esc(s.name)}</td>
       <td><input type="text" id="gswNote_${s.id}" value="${esc(s.note||'')}" placeholder="分组"
         onchange="saveSwimNote('${s.id}')" style="width:50px;padding:4px 6px;font-size:15px"></td>
       <td>${esc(s.sid)}</td><td>${s.gender}</td>
