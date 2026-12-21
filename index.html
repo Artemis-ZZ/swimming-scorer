@@ -1480,12 +1480,20 @@ function loadGroupSunny() {
   let seq = 0;
   for (const s of students) {
     seq++;
-    const cnt = (s.sunny_count !== undefined && s.sunny_count !== null) ? s.sunny_count : '';
-    const legacyScore = (s.sunny !== undefined && s.sunny !== null && s.sunny !== '') ? s.sunny : '';
-    const shownScore = cnt !== '' ? sunnyScoreFromCount(cnt) : legacyScore;
+    // 默认 32 次（满分10分）；已有次数的不动
+    if (s.sunny_count === undefined || s.sunny_count === null || s.sunny_count === '') {
+      s.sunny_count = 32;
+      s.sunny = sunnyScoreFromCount(32);
+    } else {
+      s.sunny = sunnyScoreFromCount(s.sunny_count);
+    }
+    const cnt = s.sunny_count;
+    const shownScore = s.sunny;
+    // 免修 / 取消考试资格 → 姓名灰色
+    const sunnyNameGray = (s.exempt === true || calcAttendance(s).disqualified === true);
     html += `<tr>
       <td style="color:var(--text2)">${seq}</td>
-      <td>${esc(s.name)}</td><td>${esc(s.sid)}</td><td>${s.gender}</td>
+      <td style="${sunnyNameGray?'color:var(--text2)':''}">${esc(s.name)}</td><td>${esc(s.sid)}</td><td>${s.gender}</td>
       <td><input type="number" min="0" id="gsun_${s.id}" value="${esc(cnt)}" placeholder="次数"
         oninput="saveGroupSunny('${s.id}')" style="width:70px;padding:6px 8px;font-size:15px"></td>
       <td><span id="gsunScore_${s.id}" style="font-weight:600">${shownScore}</span></td>
@@ -1495,6 +1503,7 @@ function loadGroupSunny() {
   }
   html += '</tbody></table></div>';
   container.innerHTML = html;
+  saveDB(); // 保存默认 32 次
 }
 
 function saveGroupSunny(sid) {
