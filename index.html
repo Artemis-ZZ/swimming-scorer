@@ -389,7 +389,7 @@ td input[type="checkbox"], th input[type="checkbox"] { width: 18px; height: 18px
       </div>
     </div>
     <p style="font-size:14px;color:var(--text2);margin-bottom:8px">
-      直接填写 0-10 分，按回车或焦点移出自动保存
+      输入<b>跑步次数</b>，自动算分（≤12次 0分，13次起每次 +0.5，32次满分10分）
     </p>
     <div id="groupSunnyContent">
       <div style="color:var(--text2);padding:12px;text-align:center">请选择课程时间</div>
@@ -690,7 +690,9 @@ function handleFile(e) {
                 attendance: old.attendance || [],
                 fitness: old.fitness || {},
                 swim: old.swim || {},
-                sunny: old.sunny
+                sunny: old.sunny,
+                sunny_count: old.sunny_count,
+                sunny_note: old.sunny_note
               });
               totalKept++;
               sheetKept++;
@@ -1312,8 +1314,9 @@ function loadSwim() {
       <div style="flex:0 0 60px"><span style="font-size:15px;color:var(--text2)" id="sw_50m_score"></span></div></div>
     <div class="form-row"><div style="flex:0 0 120px"><label>技术评定</label></div>
       <div><input id="sw_tech" value="${sw.sw_tech||''}" placeholder="0-10分，手动打分"></div></div>
-    <div class="form-row"><div style="flex:0 0 120px"><label>阳光长跑</label></div>
-      <div><input id="sw_sunny" value="${s.sunny||''}" placeholder="0-10分，手动输入"></div></div>
+    <div class="form-row"><div style="flex:0 0 120px"><label>阳光长跑次数</label></div>
+      <div><input id="sw_sunny" value="${s.sunny_count!==undefined&&s.sunny_count!==null?s.sunny_count:''}" placeholder="次数"></div>
+      <div style="flex:0 0 80px"><span style="font-size:15px;color:var(--text2)" id="sw_sunny_score">${s.sunny_count!==undefined&&s.sunny_count!==''?sunnyScoreFromCount(s.sunny_count)+'分':''}</span></div></div>
   `;
   $('swimInputs').innerHTML = html;
 }
@@ -1326,11 +1329,17 @@ function saveSwim() {
   s.swim.sw_25m = $('sw_25m').value.trim();
   s.swim.sw_50m = $('sw_50m').value.trim();
   s.swim.sw_tech = parseFloat($('sw_tech').value) || 0;
-  s.sunny = parseFloat($('sw_sunny').value) || 0;
+  {
+    const rawCnt = ($('sw_sunny').value || '').trim();
+    if (rawCnt === '') { s.sunny_count = ''; s.sunny = 0; }
+    else { const c = parseInt(rawCnt) || 0; s.sunny_count = c; s.sunny = sunnyScoreFromCount(c); }
+  }
   saveDB();
   const scores = calcSwim(s);
   $('sw_25m_score').textContent = scores.sw25 + '分';
   $('sw_50m_score').textContent = scores.sw50perf + '分';
+  const ssEl = $('sw_sunny_score');
+  if (ssEl) ssEl.textContent = s.sunny_count !== '' ? scores.sunny + '分' : '';
   alert('✅ 已保存');
 }
 
@@ -1446,6 +1455,13 @@ function saveGroupSwimField(sid, field) {
   loadGroupSwim();
 }
 
+// 阳光长跑：≤12次 0分，13次起每次+0.5，32次满分10分
+function sunnyScoreFromCount(n) {
+  const c = parseInt(n);
+  if (isNaN(c)) return 0;
+  return Math.min(10, Math.max(0, (c - 12) * 0.5));
+}
+
 // ========== GROUP SUNNY ==========
 function loadGroupSunny() {
   const group = $('sunnyGroup').value;
@@ -1460,35 +1476,42 @@ function loadGroupSunny() {
     return;
   }
   let html = `<div style="overflow-x:auto"><table>
-    <thead><tr><th style="width:40px">序号</th><th>姓名</th><th>学号</th><th>性别</th><th>分数（0-10）</th><th>备注</th></tr></thead><tbody>`;
+    <thead><tr><th style="width:40px">序号</th><th>姓名</th><th>学号</th><th>性别</th><th>跑步次数</th><th>分数</th><th>备注</th></tr></thead><tbody>`;
   let seq = 0;
   for (const s of students) {
     seq++;
-    const val = s.sunny !== undefined && s.sunny !== null && s.sunny !== '' ? s.sunny : 10;
-    // 默认值自动保存
-    if (s.sunny === undefined || s.sunny === null || s.sunny === '') {
-      s.sunny = 10;
-    }
+    const cnt = (s.sunny_count !== undefined && s.sunny_count !== null) ? s.sunny_count : '';
+    const legacyScore = (s.sunny !== undefined && s.sunny !== null && s.sunny !== '') ? s.sunny : '';
+    const shownScore = cnt !== '' ? sunnyScoreFromCount(cnt) : legacyScore;
     html += `<tr>
       <td style="color:var(--text2)">${seq}</td>
       <td>${esc(s.name)}</td><td>${esc(s.sid)}</td><td>${s.gender}</td>
-      <td><select id="gsun_${s.id}" onchange="saveGroupSunny('${s.id}')" style="width:70px;padding:6px 8px;font-size:14px">
-        ${Array.from({length:11},(_,i)=>`<option value="${i}" ${val==i?'selected':''}>${i}</option>`).join('')}
-      </select></td>
+      <td><input type="number" min="0" id="gsun_${s.id}" value="${esc(cnt)}" placeholder="次数"
+        oninput="saveGroupSunny('${s.id}')" style="width:70px;padding:6px 8px;font-size:15px"></td>
+      <td><span id="gsunScore_${s.id}" style="font-weight:600">${shownScore}</span></td>
       <td><input type="text" id="gsunNote_${s.id}" value="${esc(s.sunny_note||'')}" placeholder="如：免跑"
         onchange="saveGroupSunny('${s.id}')" style="width:100px;padding:6px 8px;font-size:15px"></td>
     </tr>`;
   }
   html += '</tbody></table></div>';
   container.innerHTML = html;
-  saveDB(); // 保存默认阳光长跑值
 }
 
 function saveGroupSunny(sid) {
   const s = getStudent(sid);
   if (!s) return;
-  s.sunny = parseInt(document.getElementById('gsun_' + sid).value) || 0;
+  const raw = (document.getElementById('gsun_' + sid)?.value || '').trim();
+  if (raw === '') {
+    s.sunny_count = '';
+    s.sunny = 0;
+  } else {
+    const c = parseInt(raw) || 0;
+    s.sunny_count = c;
+    s.sunny = sunnyScoreFromCount(c);
+  }
   s.sunny_note = (document.getElementById('gsunNote_' + sid)?.value || '').trim();
+  const sc = document.getElementById('gsunScore_' + sid);
+  if (sc) sc.textContent = s.sunny;
   saveDB();
 }
 
