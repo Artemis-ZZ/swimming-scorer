@@ -1765,7 +1765,8 @@ function showStudentDetail() {
   html += `<tr style="background:var(--bg)"><td colspan="6"><b>🏊 游泳</b></td></tr>`;
   html += fitnessDetailRow('25m蛙泳腿', formatSwimTime(sw.sw_25m), swim.sw25, '');
   html += fitnessDetailRow('50m蛙泳', formatSwimTime(sw.sw_50m), swim.sw50perf, '');
-  html += `<tr style="background:var(--bg)"><td colspan="6"><b>☀️ 阳光长跑</b> — ${s.sunny!==undefined&&s.sunny!==null?s.sunny:'未录入'}/10</td></tr>`;
+  const sunnyCntTxt = (s.sunny_count !== undefined && s.sunny_count !== null && s.sunny_count !== '') ? ('<b>' + s.sunny_count + '次</b> → ') : '';
+  html += `<tr style="background:var(--bg)"><td colspan="6"><b>☀️ 阳光长跑</b> — ${sunnyCntTxt}${swim.sunny}/10分</td></tr>`;
   html += '</table>';
   container.innerHTML = html;
 }
