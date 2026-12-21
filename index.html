@@ -1762,7 +1762,7 @@ function showStudentDetail() {
     html += fitnessDetailRow('引体向上', f.f_pullup, fit.f_pullup, '个');
   }
 
-  html += `<tr style="background:var(--bg)"><td colspan="6"><b>🏊 游泳</b>（不含技术评价分）</td></tr>`;
+  html += `<tr style="background:var(--bg)"><td colspan="6"><b>🏊 游泳</b>（不含技术评价分） — 25m蛙泳腿 ${swim.sw25}/10　50m蛙泳 ${swim.sw50perf}/30</td></tr>`;
   html += fitnessDetailRow('25m蛙泳腿', formatSwimTime(sw.sw_25m), swim.sw25, '');
   html += fitnessDetailRow('50m蛙泳', formatSwimTime(sw.sw_50m), swim.sw50perf, '');
   const sunnyCntTxt = (s.sunny_count !== undefined && s.sunny_count !== null && s.sunny_count !== '') ? ('<b>' + s.sunny_count + '次</b> → ') : '';
