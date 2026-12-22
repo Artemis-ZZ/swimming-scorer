@@ -331,6 +331,10 @@ td input[type="checkbox"], th input[type="checkbox"] { width: 18px; height: 18px
       <button class="btn btn-primary btn-block" onclick="saveFitness()">💾 保存</button>
     </div>
   </div>
+
+  <div class="card" id="historyCardFit">
+    <h2>🕘 身体素质成绩修改记录</h2>
+  </div>
 </div>
 
 <!-- ==================== 游泳页（25m+50m+技评 合一） ==================== -->
@@ -374,6 +378,10 @@ td input[type="checkbox"], th input[type="checkbox"] { width: 18px; height: 18px
       <div id="swimInputs"></div>
       <button class="btn btn-primary btn-block" onclick="saveSwim()">💾 保存</button>
     </div>
+  </div>
+
+  <div class="card" id="historyCardSwim">
+    <h2>🕘 游泳成绩修改记录</h2>
   </div>
 </div>
 
@@ -444,9 +452,6 @@ td input[type="checkbox"], th input[type="checkbox"] { width: 18px; height: 18px
     <h2>📈 统计分析</h2>
     <div><label>按维度筛选</label><select id="statGroup" onchange="refreshStats()"><option value="all">全部</option><option value="group">按课程时间</option><option value="class">按班级</option></select></div>
     <div class="stats-grid mt" id="statsGrid"></div>
-  </div>
-  <div class="card" id="historyCard">
-    <h2>🕘 成绩修改记录</h2>
   </div>
 </div>
 
@@ -596,11 +601,13 @@ document.getElementById('nav').addEventListener('click', function(e) {
     populateStudentSelect('fitStudent');
     populateGroupSelect('fitGroup');
     populateGroupSelect('fitStudentGroup');
+    renderHistory();
   }
   if (page === 'swim') {
     populateStudentSelect('swimStudent');
     populateGroupSelect('swimGroup');
     populateGroupSelect('swimStudentGroup');
+    renderHistory();
   }
   if (page === 'sunny') {
     populateGroupSelect('sunnyGroup');
@@ -1221,6 +1228,7 @@ function saveFitness() {
     el.textContent = scores[key] !== undefined ? scores[key].toFixed(1) + '分' : '';
   });
   alert('✅ 已保存');
+  renderHistory();
   if (lastE) showToast(`已修改 ${esc(s.name)} ${esc(lastE.label)}：${showVal(lastE.oldVal)} → ${showVal(lastE.newVal)}`, lastE.id);
 }
 
@@ -1311,6 +1319,7 @@ function saveGroupFitness(sid, item) {
   const e = logChange(sid, 'fitness.' + item, oldVal, s.fitness[item]);
   saveDB();
   document.getElementById('gf_score_' + sid).textContent = calcFitnessScore(s, item);
+  renderHistory();
   if (e) showToast(`已修改 ${esc(s.name)} ${esc(e.label)}：${showVal(e.oldVal)} → ${showVal(e.newVal)}`, e.id);
 }
 
@@ -1338,6 +1347,7 @@ function logChange(sid, path, oldVal, newVal, extra) {
   const entry = {
     id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
     ts: Date.now(), sid: s.id, name: s.name,
+    kind: path.indexOf('swim.') === 0 ? 'swim' : 'fitness',
     label: CHANGE_LABEL[path] || path,
     oldVal: a, newVal: b,
     restore: [{ path: path, old: a }].concat(extra || [])
@@ -1391,15 +1401,23 @@ function showToast(msg, undoId) {
   _toastTimer = setTimeout(() => { if (el && el.parentNode) el.parentNode.removeChild(el); }, 9000);
 }
 function renderHistory() {
-  const box = document.getElementById('historyCard');
+  renderHistoryBox('swim', 'historyCardSwim', '🕘 游泳成绩修改记录');
+  renderHistoryBox('fitness', 'historyCardFit', '🕘 身体素质成绩修改记录');
+}
+function historyKindOf(e) {
+  if (e.kind) return e.kind;
+  return (e.label || '').indexOf('游泳') === 0 ? 'swim' : 'fitness';
+}
+function renderHistoryBox(kind, boxId, title) {
+  const box = document.getElementById(boxId);
   if (!box) return;
   ensureHistory();
-  const list = DB.history || [];
+  const list = (DB.history || []).filter(e => historyKindOf(e) === kind);
   if (list.length === 0) {
-    box.innerHTML = '<h2>🕘 成绩修改记录</h2><div style="color:var(--text2);padding:8px;font-size:15px">暂无修改记录</div>';
+    box.innerHTML = `<h2>${title}</h2><div style="color:var(--text2);padding:8px;font-size:15px">暂无修改记录</div>`;
     return;
   }
-  let html = `<h2>🕘 成绩修改记录 <span style="font-size:14px;font-weight:400;color:var(--text2)">最近 ${list.length} 条（逆转误改）</span></h2>
+  let html = `<h2>${title} <span style="font-size:14px;font-weight:400;color:var(--text2)">最近 ${list.length} 条（逆转误改）</span></h2>
     <div style="overflow-x:auto"><table><thead><tr>
       <th style="white-space:nowrap">时间</th><th style="white-space:nowrap">姓名</th><th style="white-space:nowrap">项目</th>
       <th style="white-space:nowrap">原值</th><th style="white-space:nowrap">新值</th><th></th>
@@ -1475,6 +1493,7 @@ function saveSwim() {
   const ssEl = $('sw_sunny_score');
   if (ssEl) ssEl.textContent = s.sunny_count !== '' ? scores.sunny + '分' : '';
   alert('✅ 已保存');
+  renderHistory();
   if (lastSwimE) showToast(`已修改 ${esc(s.name)} ${esc(lastSwimE.label)}：${showVal(lastSwimE.oldVal)} → ${showVal(lastSwimE.newVal)}`, lastSwimE.id);
 }
 
@@ -1609,6 +1628,7 @@ function saveGroupSwimField(sid, field) {
   }
   saveDB();
   loadGroupSwim();
+  renderHistory();
   if (mainE) showToast(`已修改 ${esc(s.name)} ${esc(mainE.label)}：${showVal(mainE.oldVal)} → ${showVal(mainE.newVal)}`, mainE.id);
 }
 
