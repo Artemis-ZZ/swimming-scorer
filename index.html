@@ -1333,6 +1333,7 @@ function logChange(sid, path, oldVal, newVal, extra) {
   const a = (oldVal === undefined || oldVal === null) ? '' : String(oldVal);
   const b = (newVal === undefined || newVal === null) ? '' : String(newVal);
   if (a === b) return null;
+  if (a === '') return null; // 只记录「覆盖已有成绩」的修改（首次录入不记）
   ensureHistory();
   const entry = {
     id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
@@ -1448,7 +1449,6 @@ function saveSwim() {
   if (!s) return;
   s.swim = s.swim || {};
   const beforeSwim = Object.assign({}, s.swim);
-  const beforeSunnyCnt = s.sunny_count;
   s.swim.sw_25m = $('sw_25m').value.trim();
   s.swim.sw_50m = $('sw_50m').value.trim();
   s.swim.sw_tech = parseFloat($('sw_tech').value) || 0;
@@ -1460,8 +1460,11 @@ function saveSwim() {
   // 记录游泳成绩修改（可撤销）
   let lastSwimE = null;
   for (const k of ['sw_25m', 'sw_50m', 'sw_tech']) {
-    if ((beforeSwim[k] === undefined ? '' : String(beforeSwim[k])) !== (s.swim[k] === undefined ? '' : String(s.swim[k]))) {
-      const e = logChange(sid, 'swim.' + k, beforeSwim[k] === undefined ? '' : String(beforeSwim[k]), s.swim[k] === undefined ? '' : String(s.swim[k]));
+    let ov = beforeSwim[k] === undefined ? '' : String(beforeSwim[k]);
+    let nv = s.swim[k] === undefined ? '' : String(s.swim[k]);
+    if (k === 'sw_tech') { if (ov === '0') ov = ''; if (nv === '0') nv = ''; }
+    if (ov !== nv) {
+      const e = logChange(sid, 'swim.' + k, ov, nv);
       if (e) lastSwimE = e;
     }
   }
