@@ -445,6 +445,9 @@ td input[type="checkbox"], th input[type="checkbox"] { width: 18px; height: 18px
     <div><label>按维度筛选</label><select id="statGroup" onchange="refreshStats()"><option value="all">全部</option><option value="group">按课程时间</option><option value="class">按班级</option></select></div>
     <div class="stats-grid mt" id="statsGrid"></div>
   </div>
+  <div class="card" id="historyCard">
+    <h2>🕘 成绩修改记录</h2>
+  </div>
 </div>
 
 <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
@@ -608,6 +611,7 @@ document.getElementById('nav').addEventListener('click', function(e) {
   }
   if (page === 'overview') {
     renderOverview();
+    renderHistory();
   }
 });
 
@@ -1188,6 +1192,7 @@ function saveFitness() {
   const s = getStudent(sid);
   if (!s) return;
   s.fitness = s.fitness || {};
+  const beforeFit = Object.assign({}, s.fitness);
   if (s.gender === '女') {
     s.fitness.f_800m = $('f_800m').value.trim();
     s.fitness.f_situp = $('f_situp').value.trim();
@@ -1199,6 +1204,15 @@ function saveFitness() {
     s.fitness.f_50m = $('f_50m').value.trim();
     s.fitness.f_lj = $('f_lj').value.trim();
   }
+  // 记录本次修改（可撤销）
+  let lastE = null;
+  const keys = ['f_50m', 'f_800m', 'f_1000m', 'f_situp', 'f_pullup', 'f_lj'];
+  for (const k of keys) {
+    if ((beforeFit[k] || '') !== (s.fitness[k] || '')) {
+      const e = logChange(sid, 'fitness.' + k, beforeFit[k] || '', s.fitness[k] || '');
+      if (e) lastE = e;
+    }
+  }
   saveDB();
   // Calc scores
   const scores = calcFitness(s);
@@ -1207,6 +1221,7 @@ function saveFitness() {
     el.textContent = scores[key] !== undefined ? scores[key].toFixed(1) + '分' : '';
   });
   alert('✅ 已保存');
+  if (lastE) showToast(`已修改 ${esc(s.name)} ${esc(lastE.label)}：${showVal(lastE.oldVal)} → ${showVal(lastE.newVal)}`, lastE.id);
 }
 
 function calcFitness(s) {
@@ -1291,9 +1306,115 @@ function saveGroupFitness(sid, item) {
   const s = getStudent(sid);
   if (!s) return;
   s.fitness = s.fitness || {};
+  const oldVal = s.fitness[item] || '';
   s.fitness[item] = document.getElementById('gf_' + sid).value.trim();
+  const e = logChange(sid, 'fitness.' + item, oldVal, s.fitness[item]);
   saveDB();
   document.getElementById('gf_score_' + sid).textContent = calcFitnessScore(s, item);
+  if (e) showToast(`已修改 ${esc(s.name)} ${esc(e.label)}：${showVal(e.oldVal)} → ${showVal(e.newVal)}`, e.id);
+}
+
+// ========== 修改记录（游泳 / 身体素质）==========
+const CHANGE_LABEL = {
+  'swim.sw_25m': '游泳 · 25m蛙泳腿',
+  'swim.sw_50m': '游泳 · 50m蛙泳',
+  'swim.sw_tech': '游泳 · 技术评定',
+  'fitness.f_50m': '素质 · 50m跑',
+  'fitness.f_800m': '素质 · 800m跑',
+  'fitness.f_1000m': '素质 · 1000m跑',
+  'fitness.f_situp': '素质 · 仰卧起坐',
+  'fitness.f_pullup': '素质 · 引体向上',
+  'fitness.f_lj': '素质 · 立定跳远'
+};
+function ensureHistory() { if (!Array.isArray(DB.history)) DB.history = []; }
+function logChange(sid, path, oldVal, newVal, extra) {
+  const s = getStudent(sid);
+  if (!s) return null;
+  const a = (oldVal === undefined || oldVal === null) ? '' : String(oldVal);
+  const b = (newVal === undefined || newVal === null) ? '' : String(newVal);
+  if (a === b) return null;
+  ensureHistory();
+  const entry = {
+    id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+    ts: Date.now(), sid: s.id, name: s.name,
+    label: CHANGE_LABEL[path] || path,
+    oldVal: a, newVal: b,
+    restore: [{ path: path, old: a }].concat(extra || [])
+  };
+  DB.history.unshift(entry);
+  if (DB.history.length > 200) DB.history.length = 200;
+  return entry;
+}
+function fmtHistoryTime(ts) {
+  const d = new Date(ts);
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function showVal(v) { return (v === '' || v === undefined || v === null) ? '（空）' : esc(v); }
+function restoreHistoryById(id) {
+  ensureHistory();
+  const i = DB.history.findIndex(e => e.id === id);
+  if (i < 0) return;
+  const e = DB.history[i];
+  const s = getStudent(e.sid);
+  if (!s) { alert('该学生已不在名单中，无法恢复'); return; }
+  for (const r of (e.restore || [])) {
+    const parts = r.path.split('.');
+    if (parts.length !== 2) continue;
+    s[parts[0]] = s[parts[0]] || {};
+    if (r.old === '') delete s[parts[0]][parts[1]];
+    else s[parts[0]][parts[1]] = r.old;
+  }
+  DB.history.splice(i, 1);
+  saveDB();
+  refreshAfterRestore();
+  showToast(`已恢复：${esc(e.name)} ${esc(e.label)} → ${showVal(e.oldVal)}`);
+}
+function refreshAfterRestore() {
+  try {
+    if ($('swimGroup') && $('swimGroup').value) loadGroupSwim();
+    if ($('fitGroup') && $('fitGroup').value && $('fitItem') && $('fitItem').value) loadGroupFitness();
+    if ($('swimStudent') && $('swimStudent').value) loadSwim();
+    if ($('fitStudent') && $('fitStudent').value) loadFitness();
+    if ($('overviewGroup')) renderOverview();
+  } catch (err) {}
+  renderHistory();
+}
+let _toastTimer = null;
+function showToast(msg, undoId) {
+  let el = document.getElementById('undoToast');
+  if (!el) { el = document.createElement('div'); el.id = 'undoToast'; document.body.appendChild(el); }
+  el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:#2b2b2b;color:#fff;padding:12px 16px;border-radius:10px;font-size:15px;z-index:9999;display:flex;gap:12px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.35);max-width:92vw;';
+  el.innerHTML = `<span>${msg}</span>` + (undoId ? `<button onclick="restoreHistoryById('${undoId}')" style="background:#fff;color:#222;border:0;border-radius:6px;padding:6px 14px;font-size:15px;font-weight:600;cursor:pointer">撤销</button>` : '');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => { if (el && el.parentNode) el.parentNode.removeChild(el); }, 9000);
+}
+function renderHistory() {
+  const box = document.getElementById('historyCard');
+  if (!box) return;
+  ensureHistory();
+  const list = DB.history || [];
+  if (list.length === 0) {
+    box.innerHTML = '<h2>🕘 成绩修改记录</h2><div style="color:var(--text2);padding:8px;font-size:15px">暂无修改记录</div>';
+    return;
+  }
+  let html = `<h2>🕘 成绩修改记录 <span style="font-size:14px;font-weight:400;color:var(--text2)">最近 ${list.length} 条（逆转误改）</span></h2>
+    <div style="overflow-x:auto"><table><thead><tr>
+      <th style="white-space:nowrap">时间</th><th style="white-space:nowrap">姓名</th><th style="white-space:nowrap">项目</th>
+      <th style="white-space:nowrap">原值</th><th style="white-space:nowrap">新值</th><th></th>
+    </tr></thead><tbody>`;
+  for (const e of list.slice(0, 100)) {
+    html += `<tr>
+      <td style="font-size:14px;white-space:nowrap;color:var(--text2)">${fmtHistoryTime(e.ts)}</td>
+      <td style="white-space:nowrap;font-weight:600">${esc(e.name)}</td>
+      <td style="white-space:nowrap;font-size:15px">${esc(e.label)}</td>
+      <td style="white-space:nowrap;font-size:15px">${showVal(e.oldVal)}</td>
+      <td style="white-space:nowrap;font-size:15px">${showVal(e.newVal)}</td>
+      <td><button class="btn btn-outline btn-sm" onclick="restoreHistoryById('${e.id}')">恢复</button></td>
+    </tr>`;
+  }
+  html += '</tbody></table></div>';
+  box.innerHTML = html;
 }
 
 // ========== SWIM ==========
@@ -1326,6 +1447,8 @@ function saveSwim() {
   const s = getStudent(sid);
   if (!s) return;
   s.swim = s.swim || {};
+  const beforeSwim = Object.assign({}, s.swim);
+  const beforeSunnyCnt = s.sunny_count;
   s.swim.sw_25m = $('sw_25m').value.trim();
   s.swim.sw_50m = $('sw_50m').value.trim();
   s.swim.sw_tech = parseFloat($('sw_tech').value) || 0;
@@ -1334,6 +1457,14 @@ function saveSwim() {
     if (rawCnt === '') { s.sunny_count = ''; s.sunny = 0; }
     else { const c = parseInt(rawCnt) || 0; s.sunny_count = c; s.sunny = sunnyScoreFromCount(c); }
   }
+  // 记录游泳成绩修改（可撤销）
+  let lastSwimE = null;
+  for (const k of ['sw_25m', 'sw_50m', 'sw_tech']) {
+    if ((beforeSwim[k] === undefined ? '' : String(beforeSwim[k])) !== (s.swim[k] === undefined ? '' : String(s.swim[k]))) {
+      const e = logChange(sid, 'swim.' + k, beforeSwim[k] === undefined ? '' : String(beforeSwim[k]), s.swim[k] === undefined ? '' : String(s.swim[k]));
+      if (e) lastSwimE = e;
+    }
+  }
   saveDB();
   const scores = calcSwim(s);
   $('sw_25m_score').textContent = scores.sw25 + '分';
@@ -1341,6 +1472,7 @@ function saveSwim() {
   const ssEl = $('sw_sunny_score');
   if (ssEl) ssEl.textContent = s.sunny_count !== '' ? scores.sunny + '分' : '';
   alert('✅ 已保存');
+  if (lastSwimE) showToast(`已修改 ${esc(s.name)} ${esc(lastSwimE.label)}：${showVal(lastSwimE.oldVal)} → ${showVal(lastSwimE.newVal)}`, lastSwimE.id);
 }
 
 function calcSwim(s) {
@@ -1448,6 +1580,8 @@ function saveGroupSwimField(sid, field) {
   s.swim = s.swim || {};
   const idMap = { sw_25m: 'gsw25_', sw_50m: 'gsw50_', sw_tech: 'gswtech_' };
   const val = document.getElementById(idMap[field] + sid).value.trim();
+  const oldVal = s.swim[field] === undefined ? '' : String(s.swim[field]);
+  const oldTech = s.swim.sw_tech === undefined ? '' : String(s.swim.sw_tech);
   s.swim[field] = val;
   // 当50m成绩变化时，自动重新计算并保存技术评定
   if (field === 'sw_50m') {
@@ -1460,8 +1594,19 @@ function saveGroupSwimField(sid, field) {
     else if (s50raw >= 26) autoTech = 10;
     if (s50raw > 0) s.swim.sw_tech = String(autoTech);
   }
+  // 记录修改（50m 变动连带的技术评定也一起回滚）
+  let mainE = null;
+  if (oldVal !== val) {
+    const extra = [];
+    if (field === 'sw_50m') {
+      const newTech = s.swim.sw_tech === undefined ? '' : String(s.swim.sw_tech);
+      if (oldTech !== newTech) extra.push({ path: 'swim.sw_tech', old: oldTech });
+    }
+    mainE = logChange(sid, 'swim.' + field, oldVal, val, extra);
+  }
   saveDB();
   loadGroupSwim();
+  if (mainE) showToast(`已修改 ${esc(s.name)} ${esc(mainE.label)}：${showVal(mainE.oldVal)} → ${showVal(mainE.newVal)}`, mainE.id);
 }
 
 // 阳光长跑：≤12次 0分，13次起每次+0.5，32次满分10分
